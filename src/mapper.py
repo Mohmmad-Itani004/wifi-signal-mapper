@@ -4,27 +4,50 @@ import matplotlib.pyplot as plt
 from scipy.interpolate import griddata
 import sys
 
+MIN_POINTS = 20
+REQUIRED_COLUMNS = ("x", "y", "rssi")
+
+
+class DataError(Exception):
+    """Raised when the input CSV does not meet requirements R1/R5."""
+
+
 def load_rssi_data(filepath):
-    """Loads and validates RSSI measurement data from a CSV file (Requirement R1 & R5)."""
+    """Load and validate RSSI measurements from a CSV file (R1, R5).
+
+    Raises DataError if the file cannot be read, a column is missing,
+    a cell is empty or non-numeric, or there are fewer than 20 points.
+    """
     try:
         df = pd.read_csv(filepath)
     except Exception as e:
-        print(f"Error: Could not read file {filepath}. Details: {e}")
-        sys.exit(1)
-        
+        raise DataError(f"Could not read file {filepath}: {e}") from e
+
     df.columns = df.columns.str.strip()
-        
-    expected_columns = {'x', 'y', 'rssi'}
-    if not expected_columns.issubset(df.columns):
-        print(f"Error: CSV missing required columns. Expected {expected_columns}, got {set(df.columns)}")
-        sys.exit(1)
-        
-    if len(df) < 20:
-        print(f"Error: Dataset contains {len(df)} points. Minimum required is 20 points (Requirement R5).")
-        sys.exit(1)
-        
-    print(f"Success: Loaded {len(df)} valid spatial data points from {filepath}.")
-    return df
+
+    missing = [c for c in REQUIRED_COLUMNS if c not in df.columns]
+    if missing:
+        raise DataError(f"CSV is missing required column(s): {', '.join(missing)}")
+
+    df = df[list(REQUIRED_COLUMNS)]
+    numeric = df.apply(pd.to_numeric, errors="coerce")
+
+    bad_text = numeric.isna() & df.notna()
+    if bad_text.any().any():
+        row, col = bad_text.stack()[bad_text.stack()].index[0]
+        raise DataError(f"Non-numeric value in column '{col}' at data row {row + 1}")
+
+    if df.isna().any().any():
+        row, col = df.isna().stack()[df.isna().stack()].index[0]
+        raise DataError(f"Missing value in column '{col}' at data row {row + 1}")
+
+    if len(numeric) < MIN_POINTS:
+        raise DataError(
+            f"Dataset contains {len(numeric)} points; at least {MIN_POINTS} are required"
+        )
+
+    print(f"Success: Loaded {len(numeric)} valid spatial data points from {filepath}.")
+    return numeric
 
 def generate_heatmap(df, output_path="heatmap.png"):
     """Performs 2D spatial interpolation and saves the heatmap as a PNG file (Requirement R2, R3, R4)."""
@@ -55,5 +78,9 @@ def generate_heatmap(df, output_path="heatmap.png"):
 
 if __name__ == "__main__":
     data_path = "data/measurements.csv"
-    df = load_rssi_data(data_path)
+    try:
+        df = load_rssi_data(data_path)
+    except DataError as e:
+        print(f"Error: {e}")
+        sys.exit(1)
     generate_heatmap(df, "heatmap.png")
