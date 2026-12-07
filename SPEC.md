@@ -1,3 +1,4 @@
+
 # Specification: Wi-Fi Signal Mapper
 
 ## 1. Goal and Users
@@ -27,3 +28,31 @@ x,y,rssi
 0.0,0.0,-42
 1.5,2.0,-55
 3.0,0.5,-68
+```
+* `x`, `y`: position in metres on the floor plan (numeric).
+* `rssi`: received signal strength in dBm (numeric, normally between -100 and -20).
+* At least 20 rows; no empty cells.
+
+### Command-Line Interface
+```bash
+python src/mapper.py [INPUT_CSV] [-o OUTPUT_PNG] [--resolution N]
+```
+* `INPUT_CSV` defaults to `data/measurements.csv`.
+* `-o / --output` defaults to `heatmap.png`.
+* `--resolution` is the number of grid points per axis (default 200).
+
+### Output
+* A PNG file containing the interpolated heatmap, the measured points marked on top, axis labels in metres, and a colorbar labelled `RSSI (dBm)`.
+* Exit code `0` on success; exit code `1` with a one-line `Error: ...` message (no Python traceback) on invalid input.
+
+## 6. Acceptance Criteria (Given / When / Then)
+* **AC-R1:** *Given* a CSV with columns `x,y,rssi` and ≥ 20 rows, *when* the tool loads it, *then* all rows are accepted and the number of points is reported.
+* **AC-R2:** *Given* valid measurements, *when* interpolation runs, *then* a 2D grid covering the measured area is produced, every grid cell has a value, and grid values at measured locations match the measurements within ±1 dBm.
+* **AC-R3:** *Given* valid measurements, *when* the tool finishes, *then* a valid PNG file exists at the output path.
+* **AC-R4:** *Given* the generated figure, *when* it is inspected, *then* it contains a colorbar labelled `RSSI (dBm)` whose range covers the minimum and maximum measured RSSI.
+* **AC-R5:** *Given* a CSV with fewer than 20 rows, a missing column, an empty cell, or a non-numeric value, *when* the tool runs, *then* it prints an `Error:` message and exits with code `1` without a traceback, and no PNG is written.
+* **AC-Perf:** *Given* the sample dataset, *when* the tool runs end-to-end, *then* the PNG is written in under 10 seconds.
+
+## 7. Out of Scope
+* Live RSSI capture from the Wi-Fi adapter (input is a pre-recorded CSV).
+* Overlaying the heatmap on a floor-plan image.
